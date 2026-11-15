@@ -196,6 +196,17 @@ function resizeImage(file) {
   });
 }
 
+// A friendly name from a file name. Camera names like "IMG_1234" aren't names.
+function nameFromFile(file) {
+  const base = String(file.name || "").replace(/\.[^.]+$/, "").replace(/[-_]+/g, " ").trim();
+  const cameraName = /^(img|image|photo|pxl|dsc|dscn|mvimg|screenshot|screen shot|whatsapp image)\b[\s\d.:at-]*$/i;
+  if (!base || cameraName.test(base) || /^[\d\s.]+$/.test(base)) return "";
+  return base.slice(0, 40);
+}
+
+// The name shown for a card: its own name, or "Person 5" by position.
+const nameOf = (s, i) => (s && s.name) || `Person ${i + 1}`;
+
 async function putPhoto(b, i, file) {
   try {
     const src = await resizeImage(file);
@@ -205,6 +216,8 @@ async function putPhoto(b, i, file) {
     while (b.slots.length <= i) b.slots.push(null);
     if (b.slots[i]) deletePhotos([b.slots[i].photo]);
     b.slots[i] = { photo: id, blurred: false };
+    const name = nameFromFile(file);
+    if (name) b.slots[i].name = name;
     saveBoard(b);
     markDirty();
     if (b === current) render();
@@ -395,7 +408,7 @@ function slotEl(s, i) {
     return el;
   }
 
-  el.setAttribute("aria-label", `Person ${i + 1}${s.blurred ? " (knocked out)" : ""}`);
+  el.setAttribute("aria-label", `${nameOf(s, i)}${s.blurred ? " (knocked out)" : ""}`);
   el.setAttribute("aria-pressed", String(s.blurred));
 
   const img = document.createElement("img");
@@ -630,7 +643,7 @@ async function saveToSite() {
       method: "PUT",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
-        boards: boards.map((b) => ({ id: b.id, name: b.name, bg: b.bg, created: b.created, slots: b.slots.map((s) => s && { photo: s.photo, ...frameOf(s) }) })),
+        boards: boards.map((b) => ({ id: b.id, name: b.name, bg: b.bg, created: b.created, slots: b.slots.map((s) => s && { photo: s.photo, ...(s.name ? { name: s.name } : {}), ...frameOf(s) }) })),
       }),
     });
     if (!res.ok) throw await httpError("save failed", res);
@@ -683,7 +696,7 @@ async function loadFromSite() {
   for (const b of boards) b.slots.forEach((s, i) => s && s.blurred && blurredBefore.add(`${b.id}|${i}|${s.photo}`));
   boards = data.boards.map((b) => ({
     ...b,
-    slots: b.slots.map((s, i) => s && { photo: s.photo, ...frameOf(s), blurred: blurredBefore.has(`${b.id}|${i}|${s.photo}`) }),
+    slots: b.slots.map((s, i) => s && { photo: s.photo, ...(s.name ? { name: s.name } : {}), ...frameOf(s), blurred: blurredBefore.has(`${b.id}|${i}|${s.photo}`) }),
   }));
   photoSrc.clear();
   for (const b of boards) for (const s of b.slots) if (s) photoSrc.set(s.photo, s.photo);
@@ -757,67 +770,151 @@ document.addEventListener("keydown", (e) => {
 });
 
 // ---------- my character for the round ----------
-// Kept on this device only, one per board, so the other player can't see it.
+// A dropdown of everyone's names; hovering (or arrowing to) a name shows that
+// character. Kept on this device only, one per board, so the other player
+// can't see it.
 
+const pickWrap = document.getElementById("my-pick");
 const pickBtn = document.getElementById("pick-btn");
 const pickImg = document.getElementById("pick-img");
 const pickQ = document.getElementById("pick-q");
+const pickName = document.getElementById("pick-name");
 const pickReset = document.getElementById("pick-reset");
-const picker = document.getElementById("picker");
-const pickerGrid = document.getElementById("picker-grid");
+const pickPop = document.getElementById("pick-pop");
+const pickList = document.getElementById("pick-list");
+const pickPreview = document.getElementById("pick-preview");
+const previewImg = document.getElementById("preview-img");
+const previewName = document.getElementById("preview-name");
 
 const pickKey = () => "pick-" + current.id;
+let options = []; // [{ s, i }] for the open list
+let active = -1;
+
+// Everyone on the board once each, in board order.
+function people() {
+  const seen = new Set();
+  const out = [];
+  current.slots.forEach((s, i) => {
+    if (s && !seen.has(s.photo)) {
+      seen.add(s.photo);
+      out.push({ s, i });
+    }
+  });
+  return out;
+}
 
 function myPick() {
   const id = pref(pickKey());
-  return id ? current.slots.find((s) => s && s.photo === id) || null : null;
+  return id ? people().find((p) => p.s.photo === id) || null : null;
 }
 
 function renderPick() {
-  const s = myPick();
-  pickImg.hidden = !s;
-  pickQ.hidden = !!s;
-  pickReset.hidden = !s;
-  if (s) {
-    pickImg.src = srcOf(s.photo);
-    applyFrame(pickImg, s);
+  const p = myPick();
+  pickImg.hidden = !p;
+  pickQ.hidden = !!p;
+  pickReset.hidden = !p;
+  pickName.textContent = p ? nameOf(p.s, p.i) : "Choose…";
+  if (p) {
+    pickImg.src = srcOf(p.s.photo);
+    applyFrame(pickImg, p.s);
   }
-  pickBtn.setAttribute("aria-label", s ? "Your character for this round. Tap to change." : "Choose your character for this round");
+  if (!pickPop.hidden) buildList();
 }
 
-function openPicker() {
-  pickerGrid.innerHTML = "";
-  const seen = new Set();
-  const people = current.slots.filter((s) => s && !seen.has(s.photo) && seen.add(s.photo));
-  if (!people.length) {
-    pickerGrid.innerHTML = '<p class="picker-empty">Add some photos to the board first.</p>';
+function buildList() {
+  options = people();
+  pickList.innerHTML = "";
+  pickList.removeAttribute("aria-activedescendant");
+  if (!options.length) {
+    const li = document.createElement("li");
+    li.className = "pick-empty";
+    li.textContent = "Add photos to the board first.";
+    pickList.append(li);
+    return;
   }
   const chosen = pref(pickKey());
-  people.forEach((s, n) => {
-    const item = document.createElement("button");
-    item.type = "button";
-    item.className = "picker-item";
-    item.setAttribute("aria-label", `Person ${n + 1}`);
-    item.setAttribute("aria-pressed", String(s.photo === chosen));
-    const img = document.createElement("img");
-    img.src = srcOf(s.photo);
-    img.alt = "";
-    applyFrame(img, s);
-    item.append(img);
-    item.addEventListener("click", () => {
-      pref(pickKey(), s.photo);
-      renderPick();
-      closeSheet(picker);
-    });
-    pickerGrid.append(item);
+  options.forEach((p, n) => {
+    const li = document.createElement("li");
+    li.id = "pick-opt-" + n;
+    li.className = "pick-option";
+    li.setAttribute("role", "option");
+    li.setAttribute("aria-selected", String(p.s.photo === chosen));
+    const thumb = document.createElement("img");
+    thumb.className = "opt-thumb";
+    thumb.src = srcOf(p.s.photo);
+    thumb.alt = "";
+    applyFrame(thumb, p.s);
+    const label = document.createElement("span");
+    label.textContent = nameOf(p.s, p.i);
+    li.append(thumb, label);
+    li.addEventListener("pointerenter", () => setActive(n, false));
+    li.addEventListener("click", () => choose(n));
+    pickList.append(li);
   });
-  showSheet(picker);
 }
 
-pickBtn.addEventListener("click", openPicker);
+function setActive(n, scroll = true) {
+  if (!options.length) return;
+  active = (n + options.length) % options.length;
+  pickList.querySelectorAll(".pick-option").forEach((li, k) => li.classList.toggle("active", k === active));
+  const li = document.getElementById("pick-opt-" + active);
+  pickList.setAttribute("aria-activedescendant", li.id);
+  if (scroll) li.scrollIntoView({ block: "nearest" });
+  const p = options[active];
+  previewImg.src = srcOf(p.s.photo);
+  applyFrame(previewImg, p.s);
+  previewName.textContent = nameOf(p.s, p.i);
+  pickPreview.hidden = false;
+}
+
+function openPickList() {
+  toggleMenu(false);
+  buildList();
+  pickPop.hidden = false;
+  pickBtn.setAttribute("aria-expanded", "true");
+  const chosen = pref(pickKey());
+  const at = options.findIndex((p) => p.s.photo === chosen);
+  pickPreview.hidden = true;
+  if (options.length) setActive(at >= 0 ? at : 0);
+  pickList.focus({ preventScroll: true });
+}
+
+function closePickList(focusButton) {
+  if (pickPop.hidden) return;
+  pickPop.hidden = true;
+  pickPreview.hidden = true;
+  pickBtn.setAttribute("aria-expanded", "false");
+  if (focusButton) pickBtn.focus();
+}
+
+function choose(n) {
+  pref(pickKey(), options[n].s.photo);
+  closePickList(true);
+  renderPick();
+}
+
+pickBtn.addEventListener("click", () => (pickPop.hidden ? openPickList() : closePickList(false)));
 pickReset.addEventListener("click", () => {
   pref(pickKey(), null);
   renderPick();
+});
+pickList.addEventListener("keydown", (e) => {
+  const keys = { ArrowDown: active + 1, ArrowUp: active - 1, Home: 0, End: options.length - 1 };
+  if (e.key in keys) {
+    e.preventDefault();
+    setActive(keys[e.key]);
+  } else if ((e.key === "Enter" || e.key === " ") && active >= 0) {
+    e.preventDefault();
+    choose(active);
+  } else if (e.key === "Escape") {
+    e.preventDefault();
+    closePickList(true);
+  } else if (e.key === "Tab") {
+    closePickList(false);
+  }
+});
+document.addEventListener("click", (e) => {
+  if (!pickPop.hidden && e.target.isConnected && !pickWrap.contains(e.target)) closePickList(false);
 });
 
 // ---------- photo editor ----------
@@ -827,6 +924,7 @@ const editorFrame = document.getElementById("editor-frame");
 const editorImg = document.getElementById("editor-img");
 const editorZoom = document.getElementById("editor-zoom");
 const editorFile = document.getElementById("editor-file");
+const editorName = document.getElementById("editor-name");
 let ed = null; // { i, photo, newSrc, zoom, tx, ty }
 
 function openEditor(i) {
@@ -834,6 +932,8 @@ function openEditor(i) {
   if (!editing || !s) return;
   ed = { i, photo: s.photo, newSrc: null, zoom: s.zoom || 1, tx: s.tx || 0, ty: s.ty || 0 };
   editorImg.src = srcOf(s.photo);
+  editorName.value = s.name || "";
+  editorName.placeholder = `Person ${i + 1}`;
   drawEditor();
   showSheet(editor);
 }
@@ -893,6 +993,7 @@ editorFile.addEventListener("change", async () => {
   try {
     ed.newSrc = await resizeImage(file);
     editorImg.src = ed.newSrc;
+    if (!editorName.value.trim()) editorName.value = nameFromFile(file);
     Object.assign(ed, { zoom: 1, tx: 0, ty: 0 });
     drawEditor();
   } catch (err) {
@@ -920,6 +1021,9 @@ document.getElementById("editor-done").addEventListener("click", () => {
       }
       if (pref(pickKey()) === ed.photo) pref(pickKey(), id);
     }
+    const name = editorName.value.trim().slice(0, 40);
+    if (name) s.name = name;
+    else delete s.name;
     delete s.zoom;
     delete s.tx;
     delete s.ty;

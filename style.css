@@ -326,53 +326,147 @@ body.rearranging .slot .remove, body.rearranging .slot .edit-photo { visibility:
   body:not(.locked) .slot { animation: none; }
 }
 
-/* My character (bottom left) */
+/* My character (bottom left): a dropdown of names with a preview */
 .my-pick {
   position: fixed;
   left: 14px;
   bottom: 14px;
-  z-index: 20;
+  z-index: 40;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+}
+.pick-btn {
   display: flex;
   align-items: center;
   gap: 10px;
-  padding: 6px 12px 6px 6px;
-  background: rgba(255, 255, 255, 0.9);
-  border-radius: 14px;
-  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.22);
-}
-.pick-card {
-  position: relative;
-  display: grid;
-  place-items: center;
-  width: 48px;
-  height: 64px;
-  padding: 0;
-  overflow: hidden;
-  font-family: "Titan One", sans-serif;
-  font-size: 1.6rem;
-  color: #fff;
-  background: var(--navy);
-  border: 2px solid #fff;
-  border-radius: 8px;
-  box-shadow: 0 0 0 2px var(--navy);
+  max-width: 260px;
+  padding: 5px 12px 5px 5px;
+  font: inherit;
+  text-align: left;
+  color: #e4e5e9;
+  background: #25262b;
+  border: 1px solid #3a3b41;
+  border-radius: 12px;
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.3);
   cursor: pointer;
 }
-.pick-card img { width: 100%; height: 100%; object-fit: cover; }
-.pick-text { display: flex; flex-direction: column; align-items: flex-start; gap: 4px; }
-.pick-label { font-size: 0.8rem; font-weight: 800; color: var(--text); }
+.pick-btn:hover { background: #2e2f35; }
+.pick-btn[aria-expanded="true"] .pick-chevron { transform: rotate(180deg); }
+.pick-thumb {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 30px;
+  height: 40px;
+  overflow: hidden;
+  font-family: "Titan One", sans-serif;
+  font-size: 1.1rem;
+  color: #fff;
+  background: var(--navy);
+  border: 1.5px solid #fff;
+  border-radius: 6px;
+}
+.pick-thumb img, .opt-thumb, .preview-card img { display: block; width: 100%; height: 100%; object-fit: cover; }
+.pick-thumb img[hidden], .pick-thumb span[hidden] { display: none; }
+.pick-text { display: flex; flex-direction: column; min-width: 0; }
+.pick-label { font-size: 0.7rem; color: #9a9ca3; }
+.pick-name { overflow: hidden; font-size: 0.95rem; font-weight: 600; white-space: nowrap; text-overflow: ellipsis; }
+.pick-chevron { flex: none; width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 2.5; stroke-linecap: round; stroke-linejoin: round; transition: transform 0.15s; }
 .pick-reset {
-  padding: 3px 10px;
-  font: inherit;
-  font-size: 0.75rem;
-  font-weight: 800;
-  color: var(--accent);
-  background: #fdecec;
-  border: 0;
-  border-radius: 999px;
+  width: 30px;
+  height: 30px;
+  padding: 0;
+  font-size: 1.2rem;
+  line-height: 1;
+  color: #fff;
+  background: rgba(37, 38, 43, 0.9);
+  border: 1px solid #3a3b41;
+  border-radius: 50%;
   cursor: pointer;
 }
 
-/* Pop-up panels: character picker and photo editor */
+/* The open list sits above the button, with the preview beside it */
+.pick-pop {
+  position: absolute;
+  left: 0;
+  bottom: calc(100% + 8px);
+  display: flex;
+  align-items: flex-end;
+  gap: 10px;
+}
+.pick-pop[hidden] { display: none; }
+.pick-list {
+  width: 220px;
+  max-height: min(60vh, 420px);
+  margin: 0;
+  padding: 6px;
+  overflow-y: auto;
+  list-style: none;
+  color: #e4e5e9;
+  background: #25262b;
+  border: 1px solid #3a3b41;
+  border-radius: 12px;
+  box-shadow: 0 16px 40px rgba(0, 0, 0, 0.4);
+  outline: none;
+}
+.pick-option {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 7px 10px;
+  font-size: 0.95rem;
+  border-radius: 8px;
+  cursor: pointer;
+}
+.pick-option.active { background: #3a3b41; }
+.pick-option[aria-selected="true"] { color: #ffd43b; font-weight: 700; }
+.pick-option[aria-selected="true"]::after { content: "✓"; margin-left: auto; }
+.pick-list:focus-visible .pick-option.active { outline: 2px solid #ffd43b; outline-offset: -2px; }
+.opt-thumb { flex: none; width: 24px; height: 32px; border-radius: 4px; }
+/* With a mouse, the hover preview does the job; touch screens keep the small pictures */
+@media (hover: hover) { .opt-thumb { display: none; } }
+.pick-empty { padding: 10px; font-size: 0.9rem; color: #9a9ca3; }
+.pick-preview { display: flex; flex-direction: column; align-items: center; gap: 6px; }
+.pick-preview[hidden] { display: none; }
+.preview-card {
+  width: 150px;
+  aspect-ratio: 3 / 4;
+  overflow: hidden;
+  background: #111;
+  border: 3px solid #fff;
+  border-radius: 10px;
+  box-shadow: 0 16px 40px rgba(0, 0, 0, 0.4);
+}
+#preview-name {
+  max-width: 150px;
+  padding: 3px 10px;
+  overflow: hidden;
+  font-size: 0.85rem;
+  font-weight: 700;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  color: #fff;
+  background: #25262b;
+  border-radius: 999px;
+}
+
+.name-row { display: flex; align-items: center; gap: 10px; margin-bottom: 12px; font-size: 0.9rem; font-weight: 700; }
+.name-row input {
+  flex: 1;
+  min-width: 0;
+  padding: 8px 10px;
+  font: inherit;
+  font-weight: 400;
+  color: #fff;
+  background: #33343a;
+  border: 1px solid #4a4b52;
+  border-radius: 8px;
+}
+.name-row input:focus { outline: 2px solid #ffd43b; outline-offset: 0; }
+
+/* Pop-up panel: photo editor */
 .sheet {
   position: fixed;
   inset: 0;
@@ -409,19 +503,6 @@ body.rearranging .slot .remove, body.rearranging .slot .edit-photo { visibility:
   cursor: pointer;
 }
 .sheet-hint { margin: 8px 0 12px; font-size: 0.85rem; color: #9a9ca3; }
-.picker-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(72px, 1fr)); gap: 8px; }
-.picker-item {
-  aspect-ratio: 3 / 4;
-  padding: 0;
-  overflow: hidden;
-  background: #111;
-  border: 2px solid #fff;
-  border-radius: 8px;
-  cursor: pointer;
-}
-.picker-item[aria-pressed="true"] { border-color: #ffd43b; box-shadow: 0 0 0 3px #ffd43b; }
-.picker-item img { display: block; width: 100%; height: 100%; object-fit: cover; }
-.picker-empty { grid-column: 1 / -1; margin: 12px 0; color: #9a9ca3; }
 
 .editor-panel { width: min(380px, 100%); }
 .editor-frame {
@@ -517,8 +598,10 @@ body.dragging .drop-hint { display: flex; }
 }
 
 @media (max-width: 600px) {
-  .my-pick { left: 10px; bottom: 10px; padding: 4px 8px 4px 4px; }
-  .pick-card { width: 38px; height: 50px; font-size: 1.2rem; }
+  .my-pick { left: 10px; bottom: 10px; }
+  .pick-btn { max-width: 190px; }
+  .pick-list { width: 170px; }
+  .preview-card, #preview-name { width: 110px; max-width: 110px; }
   .remaining { text-align: right; padding-right: 14px; }
   /* 12 across is too tiny to tap on a phone, so phones show 6 per row */
   :root { --gap: 5px; }

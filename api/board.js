@@ -68,9 +68,11 @@ function clean(boards) {
   return out;
 }
 
-// A photo plus its zoom (1–4×) and position (-50–50 % of the card), if zoomed.
+// A photo plus its name, and its zoom (1–4×) and position (-50–50 % of the card) if zoomed.
 function withFrame(s) {
   const out = { photo: s.photo };
+  const name = typeof s.name === "string" ? s.name.trim().slice(0, 40) : "";
+  if (name) out.name = name;
   const zoom = Number(s.zoom);
   if (zoom > 1 && zoom <= 4) {
     const pos = (n) => Math.min(50, Math.max(-50, Number(n) || 0));
