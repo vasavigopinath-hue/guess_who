@@ -626,7 +626,7 @@ async function saveToSite() {
       const url = await uploadPhoto(photoSrc.get(id));
       for (const b of boards) {
         for (const s of b.slots) if (s && s.photo === id) s.photo = url;
-        if (pref("pick-" + b.id) === id) pref("pick-" + b.id, url);
+        repointPick(b, id, url);
       }
       photoSrc.set(url, url);
       photoSrc.delete(id);
@@ -790,22 +790,25 @@ const pickKey = () => "pick-" + current.id;
 let options = []; // [{ s, i }] for the open list
 let active = -1;
 
-// Everyone on the board once each, in board order.
-function people() {
-  const seen = new Set();
-  const out = [];
-  current.slots.forEach((s, i) => {
-    if (s && !seen.has(s.photo)) {
-      seen.add(s.photo);
-      out.push({ s, i });
-    }
-  });
-  return out;
+// Everyone on the board, in board order.
+const people = () => current.slots.map((s, i) => ({ s, i })).filter((p) => p.s);
+
+// The pick is remembered as its photo plus name, so two cards that share a
+// picture stay distinct; older saved picks are just the photo.
+const pickId = (s) => s.photo + "|" + (s.name || "");
+const isPicked = (s, id) => id === pickId(s) || id.split("|")[0] === s.photo; // survives renames
+
+// A card's photo got a new id (saved online, or replaced): keep the pick on it.
+function repointPick(b, from, to) {
+  const v = pref("pick-" + b.id);
+  if (v && v.split("|")[0] === from) pref("pick-" + b.id, to + v.slice(from.length));
 }
 
 function myPick() {
   const id = pref(pickKey());
-  return id ? people().find((p) => p.s.photo === id) || null : null;
+  if (!id) return null;
+  const all = people();
+  return all.find((p) => id === pickId(p.s)) || all.find((p) => isPicked(p.s, id)) || null;
 }
 
 function renderPick() {
@@ -832,13 +835,13 @@ function buildList() {
     pickList.append(li);
     return;
   }
-  const chosen = pref(pickKey());
+  const chosenP = myPick();
   options.forEach((p, n) => {
     const li = document.createElement("li");
     li.id = "pick-opt-" + n;
     li.className = "pick-option";
     li.setAttribute("role", "option");
-    li.setAttribute("aria-selected", String(p.s.photo === chosen));
+    li.setAttribute("aria-selected", String(!!chosenP && chosenP.s === p.s));
     const thumb = document.createElement("img");
     thumb.className = "opt-thumb";
     thumb.src = srcOf(p.s.photo);
@@ -872,8 +875,8 @@ function openPickList() {
   buildList();
   pickPop.hidden = false;
   pickBtn.setAttribute("aria-expanded", "true");
-  const chosen = pref(pickKey());
-  const at = options.findIndex((p) => p.s.photo === chosen);
+  const chosenP = myPick();
+  const at = chosenP ? options.findIndex((p) => p.s === chosenP.s) : -1;
   pickPreview.hidden = true;
   if (options.length) setActive(at >= 0 ? at : 0);
   pickList.focus({ preventScroll: true });
@@ -888,7 +891,7 @@ function closePickList(focusButton) {
 }
 
 function choose(n) {
-  pref(pickKey(), options[n].s.photo);
+  pref(pickKey(), pickId(options[n].s));
   closePickList(true);
   renderPick();
 }
@@ -1019,7 +1022,7 @@ document.getElementById("editor-done").addEventListener("click", () => {
         deletePhotos([ed.photo]);
         photoSrc.delete(ed.photo);
       }
-      if (pref(pickKey()) === ed.photo) pref(pickKey(), id);
+      repointPick(current, ed.photo, id);
     }
     const name = editorName.value.trim().slice(0, 40);
     if (name) s.name = name;
@@ -1033,6 +1036,119 @@ document.getElementById("editor-done").addEventListener("click", () => {
     render();
   }
   closeSheet(editor);
+});
+
+// ---------- people & names ----------
+// Everyone in board order with a name box, plus adding people and pasting a
+// whole list of names at once. Opening it switches to edit mode, like Edit.
+
+const peopleSheet = document.getElementById("people");
+const peopleList = document.getElementById("people-list");
+const peopleAdd = document.getElementById("people-add");
+const pasteToggle = document.getElementById("paste-toggle");
+const pasteBox = document.getElementById("paste-box");
+const pasteText = document.getElementById("paste-text");
+const pasteResult = document.getElementById("paste-result");
+
+function setName(s, value) {
+  const name = value.trim().slice(0, 40);
+  if (name) s.name = name;
+  else delete s.name;
+}
+
+function buildPeople(focusIndex) {
+  peopleList.innerHTML = "";
+  const filled = current.slots.map((s, i) => ({ s, i })).filter((p) => p.s);
+  if (!filled.length) {
+    peopleList.innerHTML = '<li class="pick-empty">No one yet. Use + Add people.</li>';
+    return;
+  }
+  for (const { s, i } of filled) {
+    const li = document.createElement("li");
+    li.className = "person-row";
+    const thumb = document.createElement("span");
+    thumb.className = "person-thumb";
+    const img = document.createElement("img");
+    img.src = srcOf(s.photo);
+    img.alt = "";
+    applyFrame(img, s);
+    thumb.append(img);
+    const num = document.createElement("span");
+    num.className = "person-num";
+    num.textContent = i + 1;
+    const input = document.createElement("input");
+    input.type = "text";
+    input.maxLength = 40;
+    input.value = s.name || "";
+    input.placeholder = `Person ${i + 1}`;
+    input.setAttribute("aria-label", `Name for card ${i + 1}`);
+    input.autocomplete = "off";
+    input.spellcheck = false;
+    input.addEventListener("input", () => {
+      setName(s, input.value);
+      saveBoard();
+      markDirty();
+      renderPick();
+    });
+    input.addEventListener("keydown", (e) => {
+      if (e.key !== "Enter") return;
+      e.preventDefault();
+      const next = li.nextElementSibling && li.nextElementSibling.querySelector("input");
+      if (next) next.focus();
+      else input.blur();
+    });
+    li.append(thumb, num, input);
+    peopleList.append(li);
+    if (i === focusIndex) requestAnimationFrame(() => input.focus());
+  }
+}
+
+function openPeople() {
+  if (!editing) setEditing(true);
+  pasteBox.hidden = true;
+  pasteToggle.setAttribute("aria-expanded", "false");
+  pasteResult.textContent = "";
+  buildPeople();
+  showSheet(peopleSheet);
+}
+
+document.getElementById("people-btn").addEventListener("click", openPeople);
+// Closing the panel redraws the board with the new names.
+new MutationObserver(() => peopleSheet.hidden && render()).observe(peopleSheet, { attributes: true, attributeFilter: ["hidden"] });
+
+peopleAdd.addEventListener("change", async () => {
+  const files = [...peopleAdd.files];
+  peopleAdd.value = "";
+  const firstBlank = current.slots.findIndex((s) => !s);
+  await fillBlank(files);
+  buildPeople(firstBlank >= 0 ? firstBlank : current.slots.length - files.length);
+});
+
+pasteToggle.addEventListener("click", () => {
+  pasteBox.hidden = !pasteBox.hidden;
+  pasteToggle.setAttribute("aria-expanded", String(!pasteBox.hidden));
+  if (!pasteBox.hidden) pasteText.focus();
+});
+
+document.getElementById("paste-apply").addEventListener("click", () => {
+  const raw = pasteText.value;
+  const names = (raw.includes("\n") ? raw.split("\n") : raw.split(",")).map((n) => n.trim()).filter(Boolean);
+  const filled = current.slots.filter(Boolean);
+  if (!names.length) {
+    pasteResult.textContent = "Paste some names first.";
+    return;
+  }
+  filled.forEach((s, n) => n < names.length && setName(s, names[n]));
+  saveBoard();
+  markDirty();
+  renderPick();
+  buildPeople();
+  const used = Math.min(names.length, filled.length);
+  pasteResult.textContent =
+    `Named ${used} ${used === 1 ? "person" : "people"}.` +
+    (names.length > filled.length ? ` ${names.length - filled.length} extra name(s) weren't used.` : "") +
+    (names.length < filled.length ? ` ${filled.length - names.length} still unnamed at the end.` : "") +
+    " Press Save to share them.";
 });
 
 // ---------- rearranging cards (edit mode) ----------

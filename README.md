@@ -11,6 +11,7 @@ A simple Guess Who board you fill with your own photos.
 - Boards and photos are saved in your browser, so they're still there after a refresh.
 - Click **Save** (top right) to put your boards and photos on the website, so they show up on any device that opens it. Knock-outs aren't saved, so every device plays its own round.
 - After saving, the board is **locked**: you can still knock people out and switch boards, but adding, deleting, renaming and colours are hidden until you press **Edit**.
+- **People & names** (in the ☰ menu): every person in board order with a name box, **+ Add people**, and **Paste a list of names** to name everyone at once (one per line or comma-separated, in board order). Opening it switches to edit mode; press **Save** afterwards.
 - **My character** (bottom left): open the dropdown and pick your secret person for the round. Hover a name (or use the arrow keys) to see that character. It stays on your device only. The **×** next to it, or Reset Board in the menu, clears it.
 - In edit mode the cards wiggle. **Hold a card and drag it** (or just drag with a mouse) to move it. Tap **✎** on a photo to give it a name, choose a new picture, or zoom and move it. Photos get their file name as a name when added (camera names like IMG_1234 are skipped).
 

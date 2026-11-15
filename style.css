@@ -452,6 +452,38 @@ body.rearranging .slot .remove, body.rearranging .slot .edit-photo { visibility:
   border-radius: 999px;
 }
 
+/* People & names panel */
+.people-panel { width: min(520px, 100%); }
+.people-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 10px; }
+.paste-box { display: flex; flex-direction: column; gap: 6px; margin-bottom: 12px; }
+.paste-box .sheet-hint { margin: 0; }
+.paste-box textarea {
+  padding: 8px 10px;
+  font: inherit;
+  color: #fff;
+  background: #33343a;
+  border: 1px solid #4a4b52;
+  border-radius: 8px;
+  resize: vertical;
+}
+.paste-box textarea:focus, .person-row input:focus { outline: 2px solid #ffd43b; outline-offset: 0; }
+.paste-result { margin: 0; font-size: 0.85rem; color: #ffd43b; }
+.people-list { display: flex; flex-direction: column; gap: 6px; margin: 0; padding: 0; list-style: none; }
+.person-row { display: flex; align-items: center; gap: 10px; }
+.person-thumb { flex: none; width: 30px; height: 40px; overflow: hidden; border: 1.5px solid #fff; border-radius: 5px; }
+.person-thumb img { display: block; width: 100%; height: 100%; object-fit: cover; }
+.person-num { flex: none; width: 2ch; font-size: 0.8rem; text-align: right; color: #9a9ca3; }
+.person-row input {
+  flex: 1;
+  min-width: 0;
+  padding: 7px 10px;
+  font: inherit;
+  color: #fff;
+  background: #33343a;
+  border: 1px solid #4a4b52;
+  border-radius: 8px;
+}
+
 .name-row { display: flex; align-items: center; gap: 10px; margin-bottom: 12px; font-size: 0.9rem; font-weight: 700; }
 .name-row input {
   flex: 1;

@@ -26,6 +26,7 @@
 
     <hr>
     <div class="menu-label">This Board</div>
+    <button id="people-btn" class="menu-item" type="button"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20a6.5 6.5 0 0 1 13 0"/><path d="M16 4.5a3.5 3.5 0 0 1 0 7"/><path d="M18.5 14a6.5 6.5 0 0 1 3 6"/></svg>People &amp; names</button>
     <p class="menu-hint locked-only">This board is locked. Press <strong>Edit</strong> (top right) to add, delete or change things.</p>
     <label class="menu-item edit-only">
       <svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="9" cy="9" r="2"/><path d="m21 15-5-5L5 21"/></svg>Add photos
@@ -82,6 +83,27 @@
         <div class="preview-card"><img id="preview-img" alt=""></div>
         <span id="preview-name"></span>
       </div>
+    </div>
+  </div>
+
+  <div id="people" class="sheet" role="dialog" aria-modal="true" aria-labelledby="people-title" hidden>
+    <div class="sheet-panel people-panel">
+      <div class="sheet-head">
+        <h2 id="people-title">People &amp; names</h2>
+        <button class="sheet-close" type="button" data-close aria-label="Close">×</button>
+      </div>
+      <p class="sheet-hint">Type a name next to each person; it changes right away. Press <strong>Save</strong> afterwards so other devices get the names too.</p>
+      <div class="people-actions">
+        <label class="sheet-btn primary">+ Add people<input id="people-add" type="file" accept="image/*" multiple hidden></label>
+        <button id="paste-toggle" class="sheet-btn" type="button" aria-expanded="false" aria-controls="paste-box">Paste a list of names</button>
+      </div>
+      <div id="paste-box" class="paste-box" hidden>
+        <label for="paste-text" class="sheet-hint">One name per line, or separated by commas, in the same order as the board.</label>
+        <textarea id="paste-text" rows="4" placeholder="Marie Anne, Jinhai, Lily, …"></textarea>
+        <button id="paste-apply" class="sheet-btn primary" type="button">Apply names</button>
+        <p id="paste-result" class="paste-result" aria-live="polite"></p>
+      </div>
+      <ol id="people-list" class="people-list"></ol>
     </div>
   </div>
 
