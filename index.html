@@ -65,6 +65,46 @@
 
   <footer id="remaining" class="remaining" aria-live="polite"></footer>
 
+  <!-- Your secret character for this round (kept on this device only) -->
+  <div class="my-pick">
+    <button id="pick-btn" class="pick-card" type="button" aria-label="Choose your character for this round">
+      <img id="pick-img" alt="" hidden>
+      <span id="pick-q" aria-hidden="true">?</span>
+    </button>
+    <div class="pick-text">
+      <span class="pick-label">My character</span>
+      <button id="pick-reset" class="pick-reset" type="button" hidden>Reset</button>
+    </div>
+  </div>
+
+  <div id="picker" class="sheet" role="dialog" aria-modal="true" aria-labelledby="picker-title" hidden>
+    <div class="sheet-panel">
+      <div class="sheet-head">
+        <h2 id="picker-title">Pick your character</h2>
+        <button class="sheet-close" type="button" data-close aria-label="Close">×</button>
+      </div>
+      <p class="sheet-hint">Only you can see this. The other player has to guess who it is.</p>
+      <div id="picker-grid" class="picker-grid"></div>
+    </div>
+  </div>
+
+  <div id="editor" class="sheet" role="dialog" aria-modal="true" aria-labelledby="editor-title" hidden>
+    <div class="sheet-panel editor-panel">
+      <div class="sheet-head">
+        <h2 id="editor-title">Edit photo</h2>
+        <button class="sheet-close" type="button" data-close aria-label="Close">×</button>
+      </div>
+      <div id="editor-frame" class="editor-frame"><img id="editor-img" alt="Photo being edited" draggable="false"></div>
+      <p class="sheet-hint">Drag to move the photo. Pinch or use the slider to zoom.</p>
+      <label class="zoom-row"><span aria-hidden="true">−</span><input id="editor-zoom" type="range" min="1" max="4" step="0.01" value="1" aria-label="Zoom"><span aria-hidden="true">+</span></label>
+      <div class="editor-actions">
+        <label class="sheet-btn">Choose new photo<input id="editor-file" type="file" accept="image/*" hidden></label>
+        <button id="editor-reset" class="sheet-btn" type="button">Reset zoom</button>
+        <button id="editor-done" class="sheet-btn primary" type="button">Done</button>
+      </div>
+    </div>
+  </div>
+
   <input id="slot-input" type="file" accept="image/*" hidden>
   <div id="drop-hint" class="drop-hint">Drop photos to fill the empty slots</div>
 

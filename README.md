@@ -11,6 +11,8 @@ A simple Guess Who board you fill with your own photos.
 - Boards and photos are saved in your browser, so they're still there after a refresh.
 - Click **Save** (top right) to put your boards and photos on the website, so they show up on any device that opens it. Knock-outs aren't saved, so every device plays its own round.
 - After saving, the board is **locked**: you can still knock people out and switch boards, but adding, deleting, renaming and colours are hidden until you press **Edit**.
+- **My character** (bottom left): tap it to pick your secret person for the round. It stays on your device only. **Reset** (or Reset Board in the menu) clears it.
+- In edit mode the cards wiggle. **Hold a card and drag it** (or just drag with a mouse) to move it. Tap **✎** on a photo to choose a new picture, or zoom and move it.
 
 It's a plain static site (HTML, CSS and JS) with no build step, plus two small Vercel functions in `api/` that save and load boards using [Vercel Blob](https://vercel.com/docs/vercel-blob).
 

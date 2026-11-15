@@ -317,6 +317,7 @@ function render() {
   const left = current.slots.filter((s) => !(s && s.blurred)).length;
   remainingOut.textContent = `${left} of ${current.slots.length} remaining`;
   renderMenu();
+  renderPick();
 }
 
 function renderMenu() {
@@ -398,10 +399,20 @@ function slotEl(s, i) {
   el.setAttribute("aria-pressed", String(s.blurred));
 
   const img = document.createElement("img");
-  img.src = photoSrc.get(s.photo) || (s.photo.startsWith("/api/") ? s.photo : "");
+  img.src = srcOf(s.photo);
   img.alt = "";
+  applyFrame(img, s);
+  img.draggable = !editing;
   el.append(img);
-  if (editing) el.append(remove);
+  if (editing) {
+    const edit = document.createElement("span");
+    edit.className = "edit-photo";
+    edit.setAttribute("role", "button");
+    edit.title = "Edit this photo";
+    edit.setAttribute("aria-label", "Edit this photo");
+    edit.textContent = "✎";
+    el.append(edit, remove);
+  }
   return el;
 }
 
@@ -415,12 +426,16 @@ board.addEventListener("keydown", (e) => {
 
 board.addEventListener("click", (e) => {
   const el = e.target.closest(".slot");
-  if (!el) return;
+  if (!el || performance.now() < suppressClickUntil) return;
   const i = Number(el.dataset.slot);
   const s = current.slots[i];
 
   if (e.target.closest(".remove")) {
     deleteSlot(i);
+    return;
+  }
+  if (e.target.closest(".edit-photo")) {
+    openEditor(i);
     return;
   }
   if (!s) {
@@ -477,6 +492,7 @@ bulkInput.addEventListener("change", () => {
 
 document.getElementById("reset").addEventListener("click", () => {
   current.slots.forEach((s) => s && (s.blurred = false));
+  pref(pickKey(), null); // a new round: pick again
   saveBoard();
   render();
   toggleMenu(false);
@@ -595,7 +611,10 @@ async function saveToSite() {
     for (const id of local) {
       showSaveState(`Saving ${++done}/${local.size}…`);
       const url = await uploadPhoto(photoSrc.get(id));
-      for (const b of boards) for (const s of b.slots) if (s && s.photo === id) s.photo = url;
+      for (const b of boards) {
+        for (const s of b.slots) if (s && s.photo === id) s.photo = url;
+        if (pref("pick-" + b.id) === id) pref("pick-" + b.id, url);
+      }
       photoSrc.set(url, url);
       photoSrc.delete(id);
       await write("photos", (st) => {
@@ -611,7 +630,7 @@ async function saveToSite() {
       method: "PUT",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
-        boards: boards.map((b) => ({ id: b.id, name: b.name, bg: b.bg, created: b.created, slots: b.slots.map((s) => s && { photo: s.photo }) })),
+        boards: boards.map((b) => ({ id: b.id, name: b.name, bg: b.bg, created: b.created, slots: b.slots.map((s) => s && { photo: s.photo, ...frameOf(s) }) })),
       }),
     });
     if (!res.ok) throw await httpError("save failed", res);
@@ -664,7 +683,7 @@ async function loadFromSite() {
   for (const b of boards) b.slots.forEach((s, i) => s && s.blurred && blurredBefore.add(`${b.id}|${i}|${s.photo}`));
   boards = data.boards.map((b) => ({
     ...b,
-    slots: b.slots.map((s, i) => s && { photo: s.photo, blurred: blurredBefore.has(`${b.id}|${i}|${s.photo}`) }),
+    slots: b.slots.map((s, i) => s && { photo: s.photo, ...frameOf(s), blurred: blurredBefore.has(`${b.id}|${i}|${s.photo}`) }),
   }));
   photoSrc.clear();
   for (const b of boards) for (const s of b.slots) if (s) photoSrc.set(s.photo, s.photo);
@@ -693,6 +712,338 @@ document.addEventListener("visibilitychange", () => {
   if (document.visibilityState === "visible" && current && !saving) loadFromSite();
 });
 showSaveState();
+
+// ---------- photo framing (zoom and position) ----------
+// A photo can be zoomed (1–4×) and moved; tx/ty are a percentage of the card.
+
+const srcOf = (id) => photoSrc.get(id) || (id && id.startsWith("/api/") ? id : "");
+const clamp = (n, lo, hi) => Math.min(hi, Math.max(lo, n));
+
+function frameOf(s) {
+  return s && s.zoom > 1 ? { zoom: s.zoom, tx: s.tx || 0, ty: s.ty || 0 } : {};
+}
+
+function applyFrame(img, f) {
+  const z = f && f.zoom > 1 ? f.zoom : 1;
+  img.style.transform = z > 1 ? `scale(${z}) translate(${f.tx || 0}%, ${f.ty || 0}%)` : "";
+}
+
+// Keep the zoomed photo covering the whole card.
+function clampFrame(f) {
+  f.zoom = clamp(f.zoom, 1, 4);
+  const max = ((f.zoom - 1) / (2 * f.zoom)) * 100;
+  f.tx = clamp(f.tx, -max, max);
+  f.ty = clamp(f.ty, -max, max);
+}
+
+// ---------- sheets (pop-up panels) ----------
+
+function showSheet(sheet) {
+  sheet.hidden = false;
+  toggleMenu(false);
+  const first = sheet.querySelector("button, input, [tabindex]");
+  if (first) first.focus({ preventScroll: true });
+}
+function closeSheet(sheet) {
+  sheet.hidden = true;
+}
+for (const sheet of document.querySelectorAll(".sheet")) {
+  sheet.addEventListener("click", (e) => {
+    if (e.target === sheet || e.target.closest("[data-close]")) closeSheet(sheet);
+  });
+}
+document.addEventListener("keydown", (e) => {
+  if (e.key === "Escape") document.querySelectorAll(".sheet:not([hidden])").forEach(closeSheet);
+});
+
+// ---------- my character for the round ----------
+// Kept on this device only, one per board, so the other player can't see it.
+
+const pickBtn = document.getElementById("pick-btn");
+const pickImg = document.getElementById("pick-img");
+const pickQ = document.getElementById("pick-q");
+const pickReset = document.getElementById("pick-reset");
+const picker = document.getElementById("picker");
+const pickerGrid = document.getElementById("picker-grid");
+
+const pickKey = () => "pick-" + current.id;
+
+function myPick() {
+  const id = pref(pickKey());
+  return id ? current.slots.find((s) => s && s.photo === id) || null : null;
+}
+
+function renderPick() {
+  const s = myPick();
+  pickImg.hidden = !s;
+  pickQ.hidden = !!s;
+  pickReset.hidden = !s;
+  if (s) {
+    pickImg.src = srcOf(s.photo);
+    applyFrame(pickImg, s);
+  }
+  pickBtn.setAttribute("aria-label", s ? "Your character for this round. Tap to change." : "Choose your character for this round");
+}
+
+function openPicker() {
+  pickerGrid.innerHTML = "";
+  const seen = new Set();
+  const people = current.slots.filter((s) => s && !seen.has(s.photo) && seen.add(s.photo));
+  if (!people.length) {
+    pickerGrid.innerHTML = '<p class="picker-empty">Add some photos to the board first.</p>';
+  }
+  const chosen = pref(pickKey());
+  people.forEach((s, n) => {
+    const item = document.createElement("button");
+    item.type = "button";
+    item.className = "picker-item";
+    item.setAttribute("aria-label", `Person ${n + 1}`);
+    item.setAttribute("aria-pressed", String(s.photo === chosen));
+    const img = document.createElement("img");
+    img.src = srcOf(s.photo);
+    img.alt = "";
+    applyFrame(img, s);
+    item.append(img);
+    item.addEventListener("click", () => {
+      pref(pickKey(), s.photo);
+      renderPick();
+      closeSheet(picker);
+    });
+    pickerGrid.append(item);
+  });
+  showSheet(picker);
+}
+
+pickBtn.addEventListener("click", openPicker);
+pickReset.addEventListener("click", () => {
+  pref(pickKey(), null);
+  renderPick();
+});
+
+// ---------- photo editor ----------
+
+const editor = document.getElementById("editor");
+const editorFrame = document.getElementById("editor-frame");
+const editorImg = document.getElementById("editor-img");
+const editorZoom = document.getElementById("editor-zoom");
+const editorFile = document.getElementById("editor-file");
+let ed = null; // { i, photo, newSrc, zoom, tx, ty }
+
+function openEditor(i) {
+  const s = current.slots[i];
+  if (!editing || !s) return;
+  ed = { i, photo: s.photo, newSrc: null, zoom: s.zoom || 1, tx: s.tx || 0, ty: s.ty || 0 };
+  editorImg.src = srcOf(s.photo);
+  drawEditor();
+  showSheet(editor);
+}
+
+function drawEditor() {
+  clampFrame(ed);
+  editorZoom.value = ed.zoom;
+  applyFrame(editorImg, ed);
+}
+
+editorZoom.addEventListener("input", () => {
+  ed.zoom = Number(editorZoom.value);
+  drawEditor();
+});
+
+// Drag with one finger (or the mouse) to move; pinch with two to zoom.
+const touches = new Map();
+let pinch = null;
+editorFrame.addEventListener("pointerdown", (e) => {
+  editorFrame.setPointerCapture(e.pointerId);
+  touches.set(e.pointerId, { x: e.clientX, y: e.clientY });
+  if (touches.size === 2) {
+    const [a, b] = [...touches.values()];
+    pinch = { dist: Math.hypot(a.x - b.x, a.y - b.y), zoom: ed.zoom };
+  }
+});
+editorFrame.addEventListener("pointermove", (e) => {
+  const last = touches.get(e.pointerId);
+  if (!last || !ed) return;
+  touches.set(e.pointerId, { x: e.clientX, y: e.clientY });
+  if (touches.size >= 2 && pinch) {
+    const [a, b] = [...touches.values()];
+    ed.zoom = pinch.zoom * (Math.hypot(a.x - b.x, a.y - b.y) / pinch.dist);
+  } else if (touches.size === 1) {
+    const box = editorFrame.getBoundingClientRect();
+    ed.tx += ((e.clientX - last.x) / (box.width * ed.zoom)) * 100;
+    ed.ty += ((e.clientY - last.y) / (box.height * ed.zoom)) * 100;
+  }
+  drawEditor();
+});
+const releaseTouch = (e) => {
+  touches.delete(e.pointerId);
+  if (touches.size < 2) pinch = null;
+};
+editorFrame.addEventListener("pointerup", releaseTouch);
+editorFrame.addEventListener("pointercancel", releaseTouch);
+editorFrame.addEventListener("wheel", (e) => {
+  e.preventDefault();
+  ed.zoom *= Math.exp(-e.deltaY * 0.002);
+  drawEditor();
+}, { passive: false });
+
+editorFile.addEventListener("change", async () => {
+  const file = editorFile.files[0];
+  editorFile.value = "";
+  if (!file || !ed) return;
+  try {
+    ed.newSrc = await resizeImage(file);
+    editorImg.src = ed.newSrc;
+    Object.assign(ed, { zoom: 1, tx: 0, ty: 0 });
+    drawEditor();
+  } catch (err) {
+    alert("That file couldn't be opened as a photo.");
+  }
+});
+
+document.getElementById("editor-reset").addEventListener("click", () => {
+  Object.assign(ed, { zoom: 1, tx: 0, ty: 0 });
+  drawEditor();
+});
+
+document.getElementById("editor-done").addEventListener("click", () => {
+  const s = current.slots[ed.i];
+  if (s && s.photo === ed.photo) {
+    if (ed.newSrc) {
+      const id = newId();
+      photoSrc.set(id, ed.newSrc);
+      savePhoto(id, ed.newSrc);
+      s.photo = id;
+      // Drop the old picture unless another card still uses it.
+      if (!boards.some((b) => b.slots.some((x) => x && x.photo === ed.photo))) {
+        deletePhotos([ed.photo]);
+        photoSrc.delete(ed.photo);
+      }
+      if (pref(pickKey()) === ed.photo) pref(pickKey(), id);
+    }
+    delete s.zoom;
+    delete s.tx;
+    delete s.ty;
+    if (ed.zoom > 1.001) Object.assign(s, { zoom: +ed.zoom.toFixed(3), tx: +ed.tx.toFixed(2), ty: +ed.ty.toFixed(2) });
+    saveBoard();
+    markDirty();
+    render();
+  }
+  closeSheet(editor);
+});
+
+// ---------- rearranging cards (edit mode) ----------
+// Like moving apps on an iPad: hold a card (touch) or drag it (mouse), and the
+// other cards slide out of the way. Dropping saves the new order.
+
+const HOLD_MS = 300;
+const MOVE_PX = 8;
+let press = null; // a pointer that went down on a card, not yet dragging
+let drag = null; // { el, ghost, offX, offY }
+let suppressClickUntil = 0;
+
+board.addEventListener("pointerdown", (e) => {
+  if (!editing || drag || e.button > 0) return;
+  const el = e.target.closest(".slot");
+  if (!el || e.target.closest(".remove, .edit-photo")) return;
+  press = { el, id: e.pointerId, x: e.clientX, y: e.clientY, touch: e.pointerType !== "mouse" };
+  if (press.touch) press.timer = setTimeout(() => press && startDrag(press.x, press.y), HOLD_MS);
+});
+
+window.addEventListener("pointermove", (e) => {
+  if (drag) {
+    if (e.pointerId === drag.id) moveDrag(e.clientX, e.clientY);
+    return;
+  }
+  if (!press || e.pointerId !== press.id) return;
+  if (Math.hypot(e.clientX - press.x, e.clientY - press.y) < MOVE_PX) return;
+  if (press.touch) {
+    clearTimeout(press.timer); // moved before the hold finished: it's a scroll
+    press = null;
+  } else {
+    startDrag(press.x, press.y);
+    moveDrag(e.clientX, e.clientY);
+  }
+});
+
+// The browser's own "drag the picture out" would steal the mouse while editing.
+board.addEventListener("dragstart", (e) => editing && e.preventDefault());
+
+window.addEventListener("pointerup", (e) => endPress(e, false));
+window.addEventListener("pointercancel", (e) => endPress(e, true));
+// While dragging, a finger moving must not scroll the page.
+document.addEventListener("touchmove", (e) => drag && e.preventDefault(), { passive: false });
+
+function startDrag(x, y) {
+  const el = press.el;
+  clearTimeout(press.timer);
+  const box = el.getBoundingClientRect();
+  const ghost = el.cloneNode(true);
+  ghost.classList.add("drag-ghost");
+  Object.assign(ghost.style, { left: box.left + "px", top: box.top + "px", width: box.width + "px", height: box.height + "px" });
+  document.body.append(ghost);
+  el.classList.add("drag-source");
+  document.body.classList.add("rearranging");
+  drag = { el, ghost, id: press.id, offX: x - box.left, offY: y - box.top };
+  if (navigator.vibrate) navigator.vibrate(10);
+}
+
+function moveDrag(x, y) {
+  drag.ghost.style.left = x - drag.offX + "px";
+  drag.ghost.style.top = y - drag.offY + "px";
+  if (y < 60) window.scrollBy(0, -12);
+  else if (y > window.innerHeight - 60) window.scrollBy(0, 12);
+
+  const under = document.elementFromPoint(x, y);
+  const target = under && under.closest(".slot");
+  if (!target || target === drag.el || !board.contains(target)) return;
+  const cards = [...board.querySelectorAll(".slot")];
+  const from = cards.indexOf(drag.el);
+  const to = cards.indexOf(target);
+  slide(() => board.insertBefore(drag.el, to > from ? target.nextSibling : target));
+}
+
+// Animate cards from where they were to where they end up (FLIP). Uses the
+// `translate` property so it doesn't fight the wiggle animation's transform.
+function slide(change) {
+  const cards = [...board.children];
+  const before = new Map(cards.map((c) => [c, c.getBoundingClientRect()]));
+  change();
+  for (const c of cards) {
+    if (c === drag.el) continue;
+    const a = before.get(c);
+    const b = c.getBoundingClientRect();
+    const dx = a.left - b.left;
+    const dy = a.top - b.top;
+    if (!dx && !dy) continue;
+    c.style.transition = "none";
+    c.style.translate = `${dx}px ${dy}px`;
+    c.getBoundingClientRect();
+    requestAnimationFrame(() => {
+      c.style.transition = "translate 0.2s ease";
+      c.style.translate = "0px 0px";
+    });
+  }
+}
+
+function endPress(e, cancelled) {
+  if (press && e.pointerId === press.id) {
+    clearTimeout(press.timer);
+    press = null;
+  }
+  if (!drag || e.pointerId !== drag.id) return;
+  drag.ghost.remove();
+  document.body.classList.remove("rearranging");
+  const order = [...board.querySelectorAll(".slot")].map((c) => Number(c.dataset.slot));
+  const moved = order.some((n, i) => n !== i);
+  drag = null;
+  suppressClickUntil = performance.now() + 400; // the drop isn't a tap
+  if (!cancelled && moved) {
+    current.slots = order.map((n) => current.slots[n]);
+    saveBoard();
+    markDirty();
+  }
+  render();
+}
 
 // ---------- start up ----------
 

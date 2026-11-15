@@ -54,7 +54,7 @@ function clean(boards) {
     const slots = [];
     for (const s of b.slots) {
       if (s === null) slots.push(null);
-      else if (s && typeof s.photo === "string" && PHOTO.test(s.photo)) slots.push({ photo: s.photo });
+      else if (s && typeof s.photo === "string" && PHOTO.test(s.photo)) slots.push(withFrame(s));
       else return null;
     }
     out.push({
@@ -64,6 +64,17 @@ function clean(boards) {
       created: Number(b.created) || 0,
       slots,
     });
+  }
+  return out;
+}
+
+// A photo plus its zoom (1–4×) and position (-50–50 % of the card), if zoomed.
+function withFrame(s) {
+  const out = { photo: s.photo };
+  const zoom = Number(s.zoom);
+  if (zoom > 1 && zoom <= 4) {
+    const pos = (n) => Math.min(50, Math.max(-50, Number(n) || 0));
+    Object.assign(out, { zoom, tx: pos(s.tx), ty: pos(s.ty) });
   }
   return out;
 }
