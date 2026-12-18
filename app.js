@@ -394,7 +394,7 @@ function slotEl(s, i) {
   const remove = document.createElement("span");
   remove.className = "remove";
   remove.setAttribute("role", "button");
-  remove.textContent = "×";
+  remove.textContent = "−";
   remove.title = "Delete this slot";
   remove.setAttribute("aria-label", "Delete this slot");
 
@@ -416,7 +416,11 @@ function slotEl(s, i) {
   img.alt = "";
   applyFrame(img, s);
   img.draggable = !editing;
-  el.append(img);
+  // The photo sits in its own clipped box so the edit badges can hang over the corners.
+  const photo = document.createElement("span");
+  photo.className = "photo";
+  photo.append(img);
+  el.append(photo);
   if (editing) {
     const edit = document.createElement("span");
     edit.className = "edit-photo";
@@ -1203,7 +1207,9 @@ function startDrag(x, y) {
   document.body.append(ghost);
   el.classList.add("drag-source");
   document.body.classList.add("rearranging");
-  drag = { el, ghost, id: press.id, offX: x - box.left, offY: y - box.top };
+  // `start` is the order when the drag began: every move is worked out from it,
+  // so cards the finger passes over spring back instead of staying shuffled.
+  drag = { el, ghost, id: press.id, offX: x - box.left, offY: y - box.top, start: [...board.children] };
   if (navigator.vibrate) navigator.vibrate(10);
 }
 
@@ -1216,10 +1222,20 @@ function moveDrag(x, y) {
   const under = document.elementFromPoint(x, y);
   const target = under && under.closest(".slot");
   if (!target || target === drag.el || !board.contains(target)) return;
-  const cards = [...board.querySelectorAll(".slot")];
-  const from = cards.indexOf(drag.el);
-  const to = cards.indexOf(target);
-  slide(() => board.insertBefore(drag.el, to > from ? target.nextSibling : target));
+  const order = drag.start.slice();
+  const from = order.indexOf(drag.el);
+  const to = order.indexOf(target);
+  if (target.classList.contains("empty")) {
+    // Over a blank spot: the photo goes right there and its old spot becomes
+    // the gap, like placing an app icon anywhere on an iPad.
+    [order[from], order[to]] = [order[to], order[from]];
+  } else {
+    // Over another photo: slot in there and the cards in between slide along.
+    order.splice(from, 1);
+    order.splice(to, 0, drag.el);
+  }
+  if (order.every((c, n) => board.children[n] === c)) return;
+  slide(() => order.forEach((c) => board.append(c)));
 }
 
 // Animate cards from where they were to where they end up (FLIP). Uses the

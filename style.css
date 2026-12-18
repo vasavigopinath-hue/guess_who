@@ -192,19 +192,22 @@ header {
 /* Board */
 main { padding: 10px max(12px, 2.5vw) 120px; }
 
+/* 12 equal cards per row; an unfinished last row sits in the middle */
 .board {
-  display: grid;
-  grid-template-columns: repeat(12, minmax(0, 1fr));
+  --cols: 12;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
   gap: var(--gap);
   max-width: 1700px;
   margin: 0 auto;
 }
+.board > * { flex: 0 0 calc((100% - (var(--cols) - 1) * var(--gap)) / var(--cols)); min-width: 0; }
 
 .slot {
   position: relative;
   aspect-ratio: 3 / 4;
   padding: 0;
-  overflow: hidden;
   background: var(--empty);
   border: 3px solid var(--slot-border);
   border-radius: 8px;
@@ -212,8 +215,9 @@ main { padding: 10px max(12px, 2.5vw) 120px; }
   cursor: pointer;
   backdrop-filter: blur(6px);
   -webkit-backdrop-filter: blur(6px);
-  transition: transform 0.15s ease, box-shadow 0.15s ease;
+  transition: transform 0.15s ease, box-shadow 0.15s ease, scale 0.2s ease, border-color 0.2s ease;
 }
+.slot .photo { position: absolute; inset: 0; overflow: hidden; border-radius: 5px; }
 .slot:hover { transform: translateY(-2px); box-shadow: 0 8px 18px rgba(0, 0, 0, 0.25); }
 .slot:focus-visible { outline: 3px solid #ffd43b; outline-offset: 2px; }
 .slot.drop-target { border-color: #ffd43b; }
@@ -243,58 +247,33 @@ main { padding: 10px max(12px, 2.5vw) 120px; }
   filter: saturate(1.25) contrast(1.06); /* a bit more vivid */
   transition: filter 0.25s ease, transform 0.25s ease, opacity 0.25s ease;
 }
-/* Knocked out: faded under a soft grey haze, still recognisable */
-.slot.blurred img {
-  filter: blur(0.6px) saturate(0.55) brightness(0.82);
-  opacity: 0.8;
-}
-.slot.blurred::after {
-  content: "";
-  position: absolute;
-  inset: 0;
-  background: rgba(70, 80, 100, 0.32);
-  pointer-events: none;
-}
-.slot.blurred { border-color: rgba(255, 255, 255, 0.75); }
+/* Knocked out: the card shrinks a little and turns grey (no blur) */
+.slot.blurred { scale: 0.86; border-color: #c9ccd3; box-shadow: none; }
+.slot.blurred img { filter: grayscale(1) brightness(0.88); opacity: 0.85; }
 
-.remove {
+/* Edit mode badges, iPad style: − (delete) hangs off the top-left corner;
+   ✎ (edit photo) sits just inside the top-right so it never meets the next card's − */
+.remove, .edit-photo {
   position: absolute;
-  top: 5px;
-  right: 5px;
-  width: 24px;
-  height: 24px;
-  padding: 0;
-  font-size: 17px;
-  line-height: 1;
-  color: #fff;
-  background: rgba(0, 0, 0, 0.6);
-  border: 0;
-  border-radius: 50%;
-  cursor: pointer;
-  opacity: 0;
-  transition: opacity 0.15s;
-}
-/* Edit-photo button (edit mode), top-left of a photo */
-.edit-photo {
-  position: absolute;
-  top: 5px;
-  left: 5px;
+  top: -8px;
+  z-index: 2;
   display: grid;
   place-items: center;
   width: 24px;
   height: 24px;
-  font-size: 13px;
+  padding: 0;
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
   line-height: 1;
-  color: #fff;
-  background: rgba(30, 58, 138, 0.85);
+  border: 2px solid #fff;
   border-radius: 50%;
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.35);
   cursor: pointer;
-  opacity: 0;
-  transition: opacity 0.15s;
 }
-.slot:hover .remove, .remove:focus-visible,
-.slot:hover .edit-photo, .edit-photo:focus-visible { opacity: 1; }
-@media (hover: none) { .remove, .edit-photo { opacity: 0.9; } }
+.remove { left: -8px; font-size: 20px; font-weight: 700; color: #fff; background: #6b7280; }
+.edit-photo { top: 4px; right: 4px; font-size: 12px; color: #fff; background: var(--navy); }
+.remove:hover { background: var(--danger); }
+.edit-photo:hover { filter: brightness(1.25); }
+.remove:focus-visible, .edit-photo:focus-visible { outline: 3px solid #ffd43b; outline-offset: 1px; }
 
 /* Edit mode: cards wiggle like iPad apps; hold (or drag) one to move it */
 @keyframes wiggle {
@@ -625,8 +604,12 @@ body.dragging .drop-hint { display: flex; }
 
 /* Medium screens: keep 12 per row but tighten spacing */
 @media (max-width: 1100px) {
-  :root { --gap: 6px; }
+  :root { --gap: 8px; }
   .slot { border-width: 2px; border-radius: 6px; }
+  .slot .photo { border-radius: 4px; }
+  .remove, .edit-photo { top: -7px; width: 21px; height: 21px; }
+  .remove { left: -7px; font-size: 18px; }
+  .edit-photo { top: 3px; right: 3px; font-size: 11px; }
 }
 
 @media (max-width: 600px) {
@@ -636,9 +619,8 @@ body.dragging .drop-hint { display: flex; }
   .preview-card, #preview-name { width: 110px; max-width: 110px; }
   .remaining { text-align: right; padding-right: 14px; }
   /* 12 across is too tiny to tap on a phone, so phones show 6 per row */
-  :root { --gap: 5px; }
-  .board { grid-template-columns: repeat(6, minmax(0, 1fr)); }
-  .remove { width: 22px; height: 22px; font-size: 15px; top: 3px; right: 3px; }
+  :root { --gap: 8px; }
+  .board { --cols: 6; }
   .menu-btn { top: 10px; left: 8px; }
   .menu { top: 58px; left: 16px; }
   .save-btn { top: 12px; right: 10px; padding: 7px 12px; font-size: 0.85rem; }
