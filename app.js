@@ -846,11 +846,14 @@ function buildList() {
     li.className = "pick-option";
     li.setAttribute("role", "option");
     li.setAttribute("aria-selected", String(!!chosenP && chosenP.s === p.s));
-    const thumb = document.createElement("img");
+    // The picture sits in a clipped frame so a zoomed photo can't spill over the name.
+    const thumb = document.createElement("span");
     thumb.className = "opt-thumb";
-    thumb.src = srcOf(p.s.photo);
-    thumb.alt = "";
-    applyFrame(thumb, p.s);
+    const img = document.createElement("img");
+    img.src = srcOf(p.s.photo);
+    img.alt = "";
+    applyFrame(img, p.s);
+    thumb.append(img);
     const label = document.createElement("span");
     label.textContent = nameOf(p.s, p.i);
     li.append(thumb, label);
