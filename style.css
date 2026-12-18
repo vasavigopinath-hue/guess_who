@@ -248,7 +248,7 @@ main { padding: 10px max(12px, 2.5vw) 120px; }
   transition: filter 0.25s ease, transform 0.25s ease, opacity 0.25s ease;
 }
 /* Knocked out: the card shrinks a little and turns grey (no blur) */
-.slot.blurred { scale: 0.86; border-color: #c9ccd3; box-shadow: none; }
+.slot.blurred { scale: 0.93; border-color: #c9ccd3; box-shadow: none; }
 .slot.blurred img { filter: grayscale(1) brightness(0.88); opacity: 0.85; }
 
 /* Edit mode badges, iPad style: − (delete) hangs off the top-left corner;
